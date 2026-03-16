@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "skills": {
+    "hackathon-code-implementer": {
+      "source": "bernieweb3/hackathon-ai-devkit",
+      "sourceType": "github",
+      "computedHash": "5c27e1ecc558572c11b532da1ae482e611047082f5663ba9d9f678a09408d907"
+    }
+  }
+}

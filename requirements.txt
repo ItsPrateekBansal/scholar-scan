@@ -1,0 +1,604 @@
+# ScholarScan — AI Scholarship Matching Agent
+
+## Hackathon Context
+
+- **Event**: NVIDIA Agents for Impact Hackathon @ SJSU
+- **Date**: Monday, March 16, 2026 (3:45–5:45 PM build time — 2 hours)
+- **Constraint**: Must use NVIDIA Nemotron models to qualify for prizes
+- **Theme**: AI agent that helps humankind — our angle is financial equity in education. Over $100M in scholarships go unclaimed yearly because students don't know they exist or don't have time to apply. First-gen and low-income students are hit hardest.
+- **Team size**: Up to 4
+
+---
+
+## Project Overview
+
+An autonomous AI agent that takes a student's profile (or resume), matches them against a database of real scholarships, ranks results by fit and deadline urgency, and drafts personalized application essays — all in under 60 seconds.
+
+**One-liner for judges**: "Over $100 million in scholarships go unclaimed every year — not because students aren't qualified, but because finding and applying is a nightmare. ScholarScan fixes that in 30 seconds."
+
+---
+
+## Tech Stack
+
+| Component | Technology |
+|-----------|-----------|
+| Language | Python 3.11+ |
+| UI Framework | Streamlit |
+| LLM | NVIDIA Nemotron (via NVIDIA NIM API / build.nvidia.com) |
+| PDF Parsing | pdfplumber (for optional resume upload) |
+| Data Store | Local JSON file (seeded scholarship database) |
+| Env Management | python-dotenv |
+
+---
+
+## Architecture
+
+```
+User Input (Profile Form OR Resume PDF)
+        │
+        ▼
+┌──────────────────────────────────┐
+│   Agent Orchestrator             │
+│   (Nemotron reasoning +         │
+│    sequential tool execution)    │
+└──────┬──────┬───────────────┬────┘
+       │      │               │
+       ▼      ▼               ▼
+  ┌─────────┐ ┌────────────┐ ┌──────────────┐
+  │Profile  │ │Scholarship │ │Resume Parser │
+  │Builder  │ │Database    │ │(optional)    │
+  └────┬────┘ └─────┬──────┘ └──────┬───────┘
+       │            │               │
+       ▼            ▼               ▼
+┌──────────────────────────────────┐
+│   Match Engine                   │
+│   (Score each scholarship 0-100  │
+│    against student profile)      │
+└──────────┬───────────────────────┘
+           │
+           ▼
+┌──────────────────────────────────┐
+│   Deadline Prioritizer           │
+│   (Rank by match × urgency)     │
+└──────────┬───────────────────────┘
+           │
+           ▼
+┌──────────────────────────────────┐
+│   Essay Drafter                  │
+│   (Nemotron personalized writing │
+│    for top 3 scholarships)       │
+└──────────┬───────────────────────┘
+           │
+           ▼
+┌──────────────────────────────────┐
+│   Results Dashboard              │
+│   (Ranked list + essays + tips)  │
+└──────────────────────────────────┘
+```
+
+---
+
+## File Structure
+
+```
+scholarscan/
+├── app.py                      # Streamlit main app (entry point)
+├── agent/
+│   ├── __init__.py
+│   ├── orchestrator.py         # Main agent loop — coordinates all steps
+│   ├── llm.py                  # Nemotron API wrapper
+│   └── prompts.py              # All system/user prompt templates
+├── tools/
+│   ├── __init__.py
+│   ├── profile_builder.py      # Structures student profile from form or resume
+│   ├── resume_parser.py        # Extracts profile data from uploaded resume PDF
+│   └── scholarship_db.py       # Loads + searches the scholarship JSON database
+├── generators/
+│   ├── __init__.py
+│   ├── match_engine.py         # Scores scholarships against student profile
+│   ├── deadline_ranker.py      # Ranks matched scholarships by fit + urgency
+│   └── essay_drafter.py        # Generates personalized essay drafts
+├── data/
+│   └── scholarships.json       # Seeded database of 50-80 real scholarships
+├── requirements.txt
+├── .env.example
+└── README.md
+```
+
+---
+
+## Detailed Component Specs
+
+### 1. `agent/llm.py` — Nemotron API Wrapper
+
+```python
+# Configuration
+NVIDIA_API_BASE = "https://integrate.api.nvidia.com/v1"
+MODEL = "nvidia/llama-3.3-nemotron-super-49b-v1"  # verify day-of on build.nvidia.com
+```
+
+- Single function: `call_nemotron(system_prompt: str, user_prompt: str, temperature: float = 0.7, max_tokens: int = 2048) -> str`
+- Uses OpenAI-compatible API format (NVIDIA NIM exposes OpenAI-compatible endpoints)
+- Install `openai` package; set `base_url` to NVIDIA's endpoint
+- API key from environment variable `NVIDIA_API_KEY`
+- Include retry logic (max 3 retries with 1s, 2s, 4s exponential backoff)
+- Handle common errors: rate limits (429), timeouts, malformed responses
+- Strip markdown code fences from response before returning (Nemotron sometimes wraps JSON in ```json ... ```)
+
+### 2. `data/scholarships.json` — Scholarship Database
+
+This is a pre-seeded JSON file containing 50-80 real scholarships. This is critical — it IS the data layer for the hackathon. No external API calls needed.
+
+**Each scholarship entry**:
+```json
+{
+    "id": "sch_001",
+    "name": "Google Generation Scholarship",
+    "provider": "Google",
+    "amount": "$10,000",
+    "deadline": "2026-04-15",
+    "url": "https://buildyourfuture.withgoogle.com/scholarships",
+    "eligibility": {
+        "majors": ["Computer Science", "Computer Engineering", "Software Engineering", "Information Technology", "Data Science"],
+        "gpa_minimum": 3.0,
+        "year": ["sophomore", "junior", "senior", "masters"],
+        "citizenship": ["US citizen", "permanent resident"],
+        "demographics": ["underrepresented in tech"],
+        "other_requirements": ["Demonstrated leadership", "Financial need"]
+    },
+    "essay_prompt": "Describe a time you used technology to solve a problem in your community. (500 words)",
+    "values": ["community impact", "leadership", "diversity in tech", "innovation"],
+    "tags": ["tech", "diversity", "leadership", "need-based"],
+    "recurring": true,
+    "description": "For students from underrepresented groups in tech who demonstrate leadership and financial need."
+}
+```
+
+**Scholarship categories to include (aim for 50-80 total, spread across these)**:
+
+- **STEM / Tech** (10-12): Google Generation, Microsoft Tuition, NVIDIA Foundation, Meta Fellowship, Amazon Future Engineer, Apple Scholars, IEEE, ACM, Computing Research Association, GitHub Education
+- **First-generation students** (6-8): Dell Scholars, Questbridge, First In Family, Coca-Cola First Generation, I'm First
+- **Women in STEM** (6-8): Society of Women Engineers, NCWIT, Anita Borg, Women Techmakers, Grace Hopper
+- **Underrepresented minorities** (6-8): NSBE, SHPE, Thurgood Marshall, UNCF, AISES
+- **General merit** (6-8): Goldwater, Rhodes (if applicable), Fulbright, Phi Kappa Phi, National Merit
+- **Financial need** (6-8): Pell Grant related, Federal SEOG, institutional need-based, state-specific (California — Cal Grant, Middle Class Scholarship)
+- **International students** (4-6): Fulbright Foreign Student, AAUW International, Rotary Peace, Mastercard Foundation
+- **Community service / leadership** (4-6): Truman Scholarship, Bonner Scholars, Newman Civic Fellows, Points of Light
+- **Specific backgrounds** (4-6): DACA/undocumented (TheDream.US, Golden Door), veterans (Pat Tillman), LGBTQ+ (Point Foundation), disability (Google Lime)
+
+**IMPORTANT**: Use real scholarship names and real eligibility criteria but the deadlines can be set to future dates in 2026 (April-August 2026 range) so the demo looks realistic and urgent. The URLs should point to real scholarship pages where possible.
+
+**Generate this file thoroughly** — it's the backbone of the demo. A thin database makes the product look weak. 50 entries minimum.
+
+### 3. `tools/profile_builder.py` — Student Profile Builder
+
+**Two input modes**:
+
+**Mode A — Form input** (primary, always available):
+The Streamlit UI collects:
+```python
+{
+    "name": str,
+    "email": str,
+    "university": str,                          # e.g. "San Jose State University"
+    "major": str,                               # e.g. "Computer Science"
+    "minor": str | None,
+    "degree_level": str,                        # "bachelors" | "masters" | "phd"
+    "year": str,                                # "freshman" | "sophomore" | "junior" | "senior" | "masters" | "phd"
+    "gpa": float,                               # e.g. 3.8
+    "graduation_date": str,                     # e.g. "May 2027"
+    "citizenship": str,                         # "US citizen" | "permanent resident" | "international" | "DACA/undocumented"
+    "demographics": list[str],                  # multi-select: ["first-generation", "woman in STEM", "underrepresented minority", "LGBTQ+", "veteran", "disability", "low-income"]
+    "financial_need": str,                      # "high" | "moderate" | "low"
+    "extracurriculars": str,                    # free text area — clubs, leadership, volunteering
+    "work_experience": str,                     # free text area — jobs, internships
+    "skills": list[str],                        # e.g. ["Python", "Machine Learning", "Leadership"]
+    "achievements": str,                        # free text — awards, publications, hackathons
+    "interests": list[str],                     # e.g. ["AI/ML", "sustainability", "education"]
+    "state": str                                # for state-specific scholarships, e.g. "California"
+}
+```
+
+**Mode B — Resume upload** (optional, uses resume_parser.py):
+Upload a PDF → extract text → use Nemotron to fill the same profile structure. Show the extracted profile for user to review/edit before proceeding.
+
+**Output**: A structured `StudentProfile` dict matching the schema above.
+
+### 4. `tools/resume_parser.py` — Resume PDF Parser
+
+**Input**: PDF file uploaded via Streamlit
+
+**Process**:
+1. Extract text using `pdfplumber`
+2. Send to Nemotron with a prompt that maps resume content to the `StudentProfile` schema
+3. Return structured profile for user review
+
+**Prompt should instruct Nemotron to**:
+- Extract name, education (university, major, GPA, year)
+- Identify work experiences and extracurriculars
+- List technical and soft skills
+- Infer demographics only if explicitly stated (don't guess race/gender)
+- Set fields to null if not determinable from resume
+- Return valid JSON
+
+**Important**: After parsing, show the extracted profile in the UI as an editable form so the user can correct anything and fill in fields the resume doesn't cover (like citizenship, demographics, financial need).
+
+### 5. `tools/scholarship_db.py` — Scholarship Database Manager
+
+**Responsibilities**:
+- Load `scholarships.json` on startup
+- Provide a `search(profile: dict) -> list[dict]` function that pre-filters scholarships by hard eligibility criteria before sending to the match engine:
+  - Filter out scholarships where `gpa_minimum > student.gpa`
+  - Filter out scholarships where `year` doesn't include student's year
+  - Filter out scholarships where `citizenship` doesn't match
+  - Filter out scholarships where `majors` list doesn't include student's major (use fuzzy matching — "CS" should match "Computer Science")
+  - Filter out scholarships with expired deadlines (deadline < today)
+- Return the filtered list (typically 15-40 scholarships from the 50-80 total)
+- Also provide a `get_by_id(id: str) -> dict` function
+- Also provide a `get_stats() -> dict` function returning total count, categories breakdown, deadline distribution (for UI display)
+
+**Major matching logic** — be generous with fuzzy matching:
+- "Computer Science" should match: CS, Computer Science, Computing, Software Engineering, Computer Engineering, Information Technology, Data Science, Informatics
+- "Electrical Engineering" should match: EE, ECE, Electrical and Computer Engineering
+- Use a mapping dict for common aliases
+- If a scholarship has no major restriction, it matches everyone
+
+### 6. `generators/match_engine.py` — Scholarship Match Scorer
+
+**Input**: Student profile + list of pre-filtered scholarships from scholarship_db
+
+**Process**:
+Send the student profile and EACH scholarship (or batches of 5-10) to Nemotron for scoring.
+
+**Prompt should instruct Nemotron to**:
+- Score the match from 0 to 100
+- Provide a breakdown: which criteria the student meets, which are partial, which are missing
+- Identify the student's strongest selling points for this specific scholarship
+- Return structured JSON
+
+**Output per scholarship**:
+```python
+{
+    "scholarship_id": str,
+    "match_score": int,                  # 0-100
+    "eligibility_status": str,           # "fully eligible" | "likely eligible" | "partially eligible"
+    "criteria_met": list[str],           # e.g. ["GPA above 3.0", "CS major", "financial need"]
+    "criteria_partial": list[str],       # e.g. ["leadership — has some but could be stronger"]
+    "criteria_missing": list[str],       # e.g. ["requires published research"]
+    "strongest_angles": list[str],       # e.g. ["Your AmEx experience directly demonstrates technical leadership"]
+    "quick_tip": str                     # e.g. "Emphasize your hackathon wins in the essay — they value innovation"
+}
+```
+
+**Batching strategy for speed**: Instead of one Nemotron call per scholarship (too slow for 30+ scholarships), batch 5-8 scholarships per call. Send the profile once with a batch of scholarships and ask for scores for all of them. This reduces API calls from 30+ to 4-6.
+
+### 7. `generators/deadline_ranker.py` — Priority Ranker
+
+**Input**: List of scored scholarships from match engine
+
+**Process** (pure Python, no LLM call needed):
+```python
+composite_score = (match_score * 0.6) + (urgency_score * 0.4)
+```
+
+Where `urgency_score`:
+- Deadline within 7 days: 100
+- Deadline within 14 days: 85
+- Deadline within 30 days: 70
+- Deadline within 60 days: 50
+- Deadline within 90 days: 30
+- Deadline beyond 90 days: 10
+
+**Output**: Sorted list of scholarships with `composite_score`, `match_score`, `urgency_score`, and `days_until_deadline` added to each entry.
+
+**Also compute summary stats**:
+```python
+{
+    "total_matched": int,
+    "total_potential_value": str,           # sum of all matched scholarship amounts e.g. "$47,500"
+    "urgent_count": int,                    # deadlines within 30 days
+    "top_match_score": int,
+    "average_match_score": float
+}
+```
+
+### 8. `generators/essay_drafter.py` — Personalized Essay Generator
+
+**Input**: Student profile + top 3 ranked scholarships (each with their essay_prompt and values)
+
+**Process**: For each of the top 3 scholarships, make a Nemotron call to draft an essay.
+
+**Prompt should instruct Nemotron to**:
+- Read the essay prompt carefully
+- Cross-reference the scholarship's `values` with the student's experiences
+- Write in first person, from the student's perspective
+- Use specific details from the student's profile (company names, project names, real numbers)
+- Match the requested word count if specified in the prompt
+- Sound authentic and personal, NOT generic or ChatGPT-esque
+- Avoid clichés: no "ever since I was a child", no "I am passionate about", no "in today's rapidly changing world"
+- Structure: hook → specific story → connection to scholarship values → forward-looking close
+
+**Output per scholarship**:
+```python
+{
+    "scholarship_id": str,
+    "scholarship_name": str,
+    "essay_prompt": str,
+    "draft": str,                        # the full essay draft
+    "word_count": int,
+    "key_experiences_used": list[str],   # which profile elements were woven in
+    "tone_notes": str                    # e.g. "Focused on leadership and community impact to match their values"
+}
+```
+
+**Important**: Generate essays ONLY for the top 3 scholarships by composite score. More than 3 would be slow and overwhelming. Show the rest of the matched list without essays.
+
+### 9. `agent/orchestrator.py` — Agent Orchestrator
+
+**Sequential flow with progress tracking**:
+
+```python
+STEPS = [
+    ("Building your profile...", build_profile),            # Step 1
+    ("Searching scholarship database...", search_db),       # Step 2
+    ("Scoring matches...", score_matches),                  # Step 3
+    ("Ranking by priority...", rank_results),               # Step 4
+    ("Drafting essays for top matches...", draft_essays),   # Step 5
+]
+```
+
+**State management**: Use a dict/dataclass passed through the pipeline:
+```python
+{
+    "profile": dict,                    # from profile_builder
+    "filtered_scholarships": list,      # from scholarship_db
+    "scored_scholarships": list,        # from match_engine
+    "ranked_scholarships": list,        # from deadline_ranker
+    "summary_stats": dict,             # from deadline_ranker
+    "essay_drafts": list,              # from essay_drafter (top 3 only)
+    "current_step": int,
+    "errors": list                      # any non-fatal errors
+}
+```
+
+**Error handling**: If any step fails, log the error and continue with degraded results. If match engine fails, show the filtered list without scores. If essay drafter fails for one scholarship, still show the other drafts.
+
+### 10. `agent/prompts.py` — Prompt Templates
+
+All prompts stored as string constants. Key prompts:
+
+- `RESUME_EXTRACTION_PROMPT` — maps resume text to StudentProfile JSON schema. Include the full schema in the prompt. End with "Return ONLY valid JSON. No markdown, no code blocks, no explanation."
+
+- `MATCH_SCORING_PROMPT` — system prompt establishing the agent as a scholarship advisor. Include the student profile and a batch of scholarships. Ask for an array of score objects. Include one example of good scoring output so the model knows the format.
+
+- `ESSAY_DRAFT_PROMPT` — system prompt establishing the agent as a scholarship essay coach. Include the student profile, the specific scholarship details, the essay prompt, and the scholarship's values. Instruct: "Write from the student's first-person perspective. Use their real experiences. Be specific and authentic. Avoid all clichés."
+
+- `PROFILE_ENRICHMENT_PROMPT` — (optional) if the user provides minimal form input, use Nemotron to infer additional context. E.g., if they say "I volunteer at a food bank," the agent can infer "community service" and "social impact" as interests.
+
+**All prompts that expect JSON output must include**: "Return ONLY valid JSON. No markdown formatting, no code fences, no preamble, no explanation outside the JSON."
+
+---
+
+## Streamlit UI (`app.py`)
+
+### Page Config
+```python
+st.set_page_config(
+    page_title="ScholarScan",
+    page_icon="🎓",
+    layout="wide",
+    initial_sidebar_state="collapsed"
+)
+```
+
+### Layout — Two Phases
+
+**Phase 1: Input (before clicking "Find My Scholarships")**
+
+```
+┌───────────────────────────────────────────────────────────┐
+│  🎓 ScholarScan                                          │
+│  "Find scholarships you didn't know you qualified for"   │
+├───────────────────────────────────────────────────────────┤
+│                                                           │
+│  ┌─ How would you like to start? ──────────────────────┐ │
+│  │  ○ Fill out my profile    ○ Upload my resume (PDF)  │ │
+│  └─────────────────────────────────────────────────────┘ │
+│                                                           │
+│  ── If form mode ──────────────────────────────────────── │
+│                                                           │
+│  [Two columns]                                            │
+│  Left column:                    Right column:            │
+│  Name: [___________]             University: [_________]  │
+│  Major: [___________]            GPA: [___]               │
+│  Degree: [dropdown]              Year: [dropdown]         │
+│  Graduation: [___________]       State: [dropdown]        │
+│                                                           │
+│  Citizenship: [dropdown]                                  │
+│  Financial need: [dropdown]                               │
+│                                                           │
+│  Background (select all that apply):                      │
+│  ☐ First-generation  ☐ Woman in STEM                     │
+│  ☐ Underrepresented minority  ☐ LGBTQ+                   │
+│  ☐ Veteran  ☐ Student with disability  ☐ Low-income      │
+│                                                           │
+│  Extracurriculars & leadership: [text area]               │
+│  Work experience & internships: [text area]               │
+│  Skills: [multi-select or comma-separated]                │
+│  Achievements & awards: [text area]                       │
+│  Interests: [multi-select]                                │
+│                                                           │
+│  ── If resume mode ────────────────────────────────────── │
+│  Upload Resume (PDF): [📎 Browse]                        │
+│  [After upload: show extracted profile as editable form]  │
+│                                                           │
+│  [🔍 Find My Scholarships]                               │
+│                                                           │
+└───────────────────────────────────────────────────────────┘
+```
+
+**Phase 2: Results (after processing)**
+
+```
+┌───────────────────────────────────────────────────────────┐
+│                                                           │
+│  ┌─── Summary Cards (top row) ────────────────────────┐  │
+│  │ 🎯 23 Matches  │ 💰 $47,500  │ ⏰ 5 Urgent  │ 🏆 92│ │
+│  │    found       │  potential   │  (< 30 days) │ top  │ │
+│  │                │   value      │              │ score│ │
+│  └────────────────────────────────────────────────────┘  │
+│                                                           │
+│  ┌─── Tab: Top Matches ──────────────────────────────┐   │
+│  │                                                    │   │
+│  │  1. Google Generation Scholarship — $10,000        │   │
+│  │     Match: 92/100 ████████████░░  Due: Apr 15     │   │
+│  │     ✅ CS major ✅ GPA 3.8 ✅ Leadership          │   │
+│  │     ⚠️ Strengthen: community impact examples       │   │
+│  │     💡 Tip: "Emphasize your hackathon wins..."     │   │
+│  │     [📝 View Essay Draft]                          │   │
+│  │                                                    │   │
+│  │  2. Microsoft Tuition Scholarship — $5,000         │   │
+│  │     Match: 87/100 █████████░░░░  Due: May 1       │   │
+│  │     ...                                            │   │
+│  │                                                    │   │
+│  │  (continue for all matched scholarships)           │   │
+│  └────────────────────────────────────────────────────┘   │
+│                                                           │
+│  ┌─── Tab: Essay Drafts ─────────────────────────────┐   │
+│  │                                                    │   │
+│  │  Essay for: Google Generation Scholarship          │   │
+│  │  Prompt: "Describe a time you used technology..."  │   │
+│  │                                                    │   │
+│  │  [Full essay draft displayed here]                 │   │
+│  │  Word count: 487/500                               │   │
+│  │  Experiences used: AmEx automation, CodeGuardian   │   │
+│  │                                                    │   │
+│  │  [📋 Copy Essay]  [🔄 Regenerate]                 │   │
+│  │                                                    │   │
+│  │  ─── Next essay ───                                │   │
+│  │  Essay for: Microsoft Tuition Scholarship          │   │
+│  │  ...                                               │   │
+│  └────────────────────────────────────────────────────┘   │
+│                                                           │
+│  ┌─── Tab: Calendar View ────────────────────────────┐   │
+│  │                                                    │   │
+│  │  Timeline of all deadlines sorted chronologically: │   │
+│  │                                                    │   │
+│  │  🔴 Apr 15 — Google Generation ($10K) — 92% match │   │
+│  │  🟡 May 1  — Microsoft Tuition ($5K) — 87% match  │   │
+│  │  🟢 Jun 30 — NVIDIA Foundation ($8K) — 81% match  │   │
+│  │  ...                                               │   │
+│  │                                                    │   │
+│  │  Color code: 🔴 < 30 days  🟡 30-60  🟢 60+      │   │
+│  └────────────────────────────────────────────────────┘   │
+│                                                           │
+│  ┌─── Tab: Application Checklist ────────────────────┐   │
+│  │                                                    │   │
+│  │  A printable/copyable checklist for top 10:        │   │
+│  │  ☐ Google Generation — due Apr 15                  │   │
+│  │    → Essay (draft ready ✅)                        │   │
+│  │    → Transcript required                           │   │
+│  │    → 1 recommendation letter                       │   │
+│  │    → Link: [Apply here]                            │   │
+│  │  ☐ Microsoft Tuition — due May 1                   │   │
+│  │    → Essay (draft ready ✅)                        │   │
+│  │    → ...                                           │   │
+│  └────────────────────────────────────────────────────┘   │
+│                                                           │
+└───────────────────────────────────────────────────────────┘
+```
+
+### UI Details
+
+- **Summary cards**: Use `st.columns(4)` with `st.metric()` for each stat
+- **Match score visualization**: Use `st.progress()` with color coding — red below 50, yellow 50-75, green above 75
+- **Tabs**: Use `st.tabs(["🎯 Top Matches", "📝 Essay Drafts", "📅 Calendar", "✅ Checklist"])`
+- **Copy buttons**: Use `st.code(essay_text, language=None)` which has a built-in copy button, or use `st.button` with clipboard JS
+- **Regenerate essay**: Button that reruns essay_drafter for that specific scholarship with slightly higher temperature (0.9)
+- **Deadline colors**: Compute `days_until_deadline` and render with appropriate emoji/color
+- **Session state**: Cache all results in `st.session_state` so they persist across tab switches and reruns
+- **Custom CSS**: Hide Streamlit's default hamburger menu and footer for a cleaner demo look. Add subtle styling to make scholarship cards look polished.
+- **Loading states**: Show a progress bar with step descriptions while the agent runs. Use `st.status()` or `st.progress()` with text updates per step.
+
+---
+
+## Environment & Setup
+
+### `.env.example`
+```
+NVIDIA_API_KEY=nvapi-xxxxxxxxxxxxxxxxxxxxxxxxxxxx
+```
+
+### `requirements.txt`
+```
+streamlit>=1.30.0
+openai>=1.0.0
+requests>=2.31.0
+pdfplumber>=0.10.0
+python-dotenv>=1.0.0
+```
+
+### Quick Start (for README.md)
+```bash
+git clone <repo>
+cd scholarscan
+pip install -r requirements.txt
+cp .env.example .env
+# Add your NVIDIA API key to .env
+streamlit run app.py
+```
+
+---
+
+## Demo Script (for Judging — 2 minutes)
+
+### Before demo:
+1. App already running
+2. Have a test profile ready (can pre-fill the form or use a resume PDF)
+3. Know the top 3 results you expect to see so you can narrate confidently
+
+### Flow:
+1. **Problem** (15 sec): "Over $100 million in scholarships go unclaimed every year. Students don't find them, don't have time to apply, and first-gen students have no one guiding them."
+2. **Live demo** (60 sec): Fill in profile (use quick pre-filled values if possible — or upload resume). Click "Find My Scholarships." While it processes, narrate each step. Show the match results, highlight the total potential value.
+3. **Essay walkthrough** (30 sec): Click into the Essay Drafts tab. Show how the essay references the specific student's real experiences and matches the scholarship's values. "This is a first draft in 10 seconds that would take a student 2 hours."
+4. **Impact** (15 sec): "A first-gen student at SJSU now has a personalized scholarship strategy and essay drafts for their top 3 matches. That's potentially tens of thousands of dollars they would have missed. This is the career counselor every student deserves."
+
+---
+
+## Priority Build Order
+
+Given 2 hours, build in this order. Each step produces a demoable increment:
+
+| Priority | Component | Time | Cumulative |
+|----------|-----------|------|------------|
+| 1 | `llm.py` + `prompts.py` — Get Nemotron calls working | 15 min | 15 min |
+| 2 | `scholarships.json` — Seed the database (50+ entries) | 20 min | 35 min |
+| 3 | `scholarship_db.py` — Load + filter scholarships | 10 min | 45 min |
+| 4 | `profile_builder.py` — Structure profile from form input | 10 min | 55 min |
+| 5 | `match_engine.py` — Score scholarships against profile | 15 min | 70 min |
+| 6 | `deadline_ranker.py` — Rank by composite score | 5 min | 75 min |
+| 7 | `app.py` — Streamlit UI with form + results display | 20 min | 95 min |
+| 8 | `essay_drafter.py` — Generate personalized essays | 15 min | 110 min |
+| 9 | `orchestrator.py` — Wire full pipeline with progress | 10 min | 120 min |
+| 10 | `resume_parser.py` — PDF upload mode (stretch goal) | 10 min | 130 min |
+
+**MVP cutoff**: Items 1-7 (95 min) give you a fully demoable product showing matched scholarships ranked by priority. Items 8-9 add the essay drafting which is the "wow" feature. Item 10 is a stretch goal.
+
+**If splitting across a team of 2-4**:
+- **Person 1**: `llm.py` + `prompts.py` + `match_engine.py` + `essay_drafter.py` (all LLM-heavy work)
+- **Person 2**: `scholarships.json` + `scholarship_db.py` + `deadline_ranker.py` (data layer)
+- **Person 3**: `app.py` + `profile_builder.py` (UI + form handling)
+- **Person 4**: `orchestrator.py` + `resume_parser.py` + polish + demo prep
+
+---
+
+## Key Constraints & Gotchas
+
+- **Nemotron model name**: Verify exact model string on build.nvidia.com day-of. The API uses OpenAI-compatible format so the `openai` Python package works — just change `base_url`.
+- **Rate limits**: Batch scholarship scoring (5-8 per call) to reduce API calls. Cache everything in `st.session_state`.
+- **JSON parsing**: Nemotron may return markdown-wrapped JSON. Always strip ```json and ``` fences before `json.loads()`. Also handle cases where the model adds explanation text before/after the JSON — use regex to extract the JSON object/array.
+- **Scholarship data quality**: The `scholarships.json` file is the product. Thin data = weak demo. Invest time in making it thorough with real scholarship names, realistic eligibility criteria, and actual essay prompts.
+- **Deadline dates**: Set all deadlines between April-August 2026 so they look live and urgent during the demo.
+- **Demo reliability**: Pre-cache one set of results in session state as a fallback. If the API is slow during judging, you can show pre-computed results while explaining what each step does.
+- **No external APIs needed**: Everything runs locally against the JSON file + Nemotron API. No database, no authentication, no third-party scholarship APIs.
+- **Essay quality**: The essay drafter is the feature that will wow judges. Make sure the prompts are well-crafted with anti-cliché instructions and specific experience weaving. A generic-sounding essay kills the demo.
