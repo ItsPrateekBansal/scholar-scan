@@ -68,6 +68,23 @@ def match():
         return jsonify({"error": str(e)}), 500
 
 
+@app.route("/api/parse-resume", methods=["POST"])
+def parse_resume_endpoint():
+    if "file" not in request.files:
+        return jsonify({"error": "No file uploaded"}), 400
+
+    try:
+        import agent.llm as llm
+        llm._client = None
+
+        from tools.resume_parser import parse_resume
+        pdf_file = request.files["file"]
+        profile = parse_resume(pdf_file)
+        return jsonify({"profile": profile})
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
 @app.route("/api/essays", methods=["POST"])
 def essays():
     body = request.get_json()

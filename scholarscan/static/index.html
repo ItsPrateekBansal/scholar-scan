@@ -289,7 +289,30 @@
                 <p>Tell us about yourself and our Nemotron-powered agent will<br>match you with scholarships you're most likely to win.</p>
             </div>
 
-            <div class="form-card">
+            <!-- Mode toggle -->
+            <div style="display:flex;gap:10px;justify-content:center;margin-bottom:1.25rem;">
+                <button class="tab-btn active" id="modeForm" onclick="switchMode('form')">&#128203; Fill out my profile</button>
+                <button class="tab-btn" id="modeResume" onclick="switchMode('resume')">&#128196; Upload my resume (PDF)</button>
+            </div>
+
+            <!-- Resume upload card -->
+            <div class="form-card" id="resumeCard" style="display:none;">
+                <div class="form-card-title">&#128196; Upload Your Resume</div>
+                <div class="form-card-sub">We'll extract your profile automatically using AI</div>
+                <div style="border:2px dashed #2e2e50;border-radius:12px;padding:2rem;text-align:center;margin-bottom:1rem;cursor:pointer;" id="dropZone" onclick="document.getElementById('resumeFile').click()">
+                    <div style="font-size:2.5rem;margin-bottom:0.5rem;">&#128206;</div>
+                    <div style="color:#9999bb;font-size:0.95rem;">Click to upload or drag & drop your resume PDF</div>
+                    <div style="color:#555577;font-size:0.8rem;margin-top:0.5rem;" id="fileName">No file selected</div>
+                    <input type="file" id="resumeFile" accept=".pdf" style="display:none;" onchange="handleResumeUpload(event)">
+                </div>
+                <button class="btn-primary" id="parseBtn" onclick="parseResume()" disabled style="opacity:0.5;">&#129302; Parse Resume with AI</button>
+                <div id="parseStatus" style="text-align:center;margin-top:1rem;display:none;">
+                    <div class="spinner"></div>
+                    <div class="loading-step">Parsing your resume with Nemotron AI...</div>
+                </div>
+            </div>
+
+            <div class="form-card" id="formCard">
                 <div class="form-card-title">&#128203; Your Student Profile</div>
                 <div class="form-card-sub">Fill in your details for personalized scholarship matches</div>
 
@@ -443,6 +466,80 @@
 
 <script>
 const API_BASE = window.location.origin;
+let selectedResumeFile = null;
+
+function switchMode(mode) {
+    document.getElementById('modeForm').classList.toggle('active', mode === 'form');
+    document.getElementById('modeResume').classList.toggle('active', mode === 'resume');
+    document.getElementById('formCard').style.display = mode === 'form' ? 'block' : 'none';
+    document.getElementById('resumeCard').style.display = mode === 'resume' ? 'block' : 'none';
+}
+
+function handleResumeUpload(e) {
+    const file = e.target.files[0];
+    if (file) {
+        selectedResumeFile = file;
+        document.getElementById('fileName').textContent = file.name;
+        document.getElementById('fileName').style.color = '#43cea2';
+        document.getElementById('parseBtn').disabled = false;
+        document.getElementById('parseBtn').style.opacity = '1';
+    }
+}
+
+async function parseResume() {
+    if (!selectedResumeFile) return;
+    const status = document.getElementById('parseStatus');
+    status.style.display = 'block';
+    document.getElementById('parseBtn').disabled = true;
+
+    const formData = new FormData();
+    formData.append('file', selectedResumeFile);
+
+    try {
+        const resp = await fetch(`${API_BASE}/api/parse-resume`, {
+            method: 'POST',
+            body: formData,
+        });
+        const data = await resp.json();
+        status.style.display = 'none';
+
+        if (data.error) {
+            alert('Error parsing resume: ' + data.error);
+            document.getElementById('parseBtn').disabled = false;
+            return;
+        }
+
+        // Fill form with extracted data
+        const p = data.profile;
+        if (p.name) document.getElementById('name').value = p.name;
+        if (p.major) document.getElementById('major').value = p.major;
+        if (p.gpa) document.getElementById('gpa').value = p.gpa;
+        if (p.university) document.getElementById('university').value = p.university;
+        if (p.state) document.getElementById('state').value = p.state;
+        if (p.degree_level) document.getElementById('degree').value = p.degree_level;
+        if (p.year) document.getElementById('year').value = p.year;
+        if (p.extracurriculars) document.getElementById('extracurriculars').value = p.extracurriculars;
+        if (p.work_experience) document.getElementById('work').value = p.work_experience;
+        if (p.skills && p.skills.length) document.getElementById('skills').value = p.skills.join(', ');
+        if (p.interests && p.interests.length) document.getElementById('interests').value = p.interests.join(', ');
+        if (p.demographics && p.demographics.length) document.getElementById('demographics').value = p.demographics.join(', ');
+
+        // Switch to form view with pre-filled data
+        switchMode('form');
+        // Scroll to form
+        document.getElementById('formCard').scrollIntoView({behavior: 'smooth'});
+
+        // Show success banner
+        const banner = document.createElement('div');
+        banner.style.cssText = 'background:rgba(67,206,162,0.15);border:1px solid #43cea2;border-radius:10px;padding:12px;text-align:center;color:#43cea2;font-size:0.9rem;margin-bottom:1rem;';
+        banner.textContent = '\u2705 Resume parsed! Review your profile below and fill in any missing fields.';
+        document.getElementById('formCard').insertBefore(banner, document.getElementById('formCard').firstChild);
+    } catch (err) {
+        status.style.display = 'none';
+        alert('Error: ' + err.message);
+        document.getElementById('parseBtn').disabled = false;
+    }
+}
 const NEED_LABELS = {1:'1 — Low',2:'2 — Low-Moderate',3:'3 — Moderate',4:'4 — Moderate-High',5:'5 — High'};
 const NEED_MAP = {1:'low',2:'low',3:'moderate',4:'high',5:'high'};
 let currentResults = null;
@@ -669,6 +766,25 @@ function switchTab(name) {
     document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
     document.getElementById('tab-' + name).classList.add('active');
     event.target.classList.add('active');
+}
+
+// Drag and drop
+const dropZone = document.getElementById('dropZone');
+if (dropZone) {
+    dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.style.borderColor = '#764be2'; });
+    dropZone.addEventListener('dragleave', () => { dropZone.style.borderColor = '#2e2e50'; });
+    dropZone.addEventListener('drop', e => {
+        e.preventDefault();
+        dropZone.style.borderColor = '#2e2e50';
+        const file = e.dataTransfer.files[0];
+        if (file && file.type === 'application/pdf') {
+            selectedResumeFile = file;
+            document.getElementById('fileName').textContent = file.name;
+            document.getElementById('fileName').style.color = '#43cea2';
+            document.getElementById('parseBtn').disabled = false;
+            document.getElementById('parseBtn').style.opacity = '1';
+        }
+    });
 }
 
 function startOver() {
