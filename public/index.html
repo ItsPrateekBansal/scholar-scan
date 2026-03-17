@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ScholarScan — AI Scholarship Matching</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            background: linear-gradient(180deg, #0a0a1a 0%, #111128 50%, #0d0d20 100%);
+            color: #ffffff;
+            min-height: 100vh;
+        }
+        .container { max-width: 880px; margin: 0 auto; padding: 2rem 1.5rem; }
+
+        /* Hero */
+        .hero { text-align: center; padding: 2rem 0 1.5rem; }
+        .hero-badge {
+            display: inline-block;
+            background: rgba(118, 75, 226, 0.15);
+            border: 1px solid rgba(118, 75, 226, 0.4);
+            border-radius: 50px;
+            padding: 6px 20px;
+            font-size: 0.85rem;
+            color: #c4a0ff;
+            margin-bottom: 1.2rem;
+        }
+        .hero h1 {
+            font-size: 2.8rem;
+            font-weight: 800;
+            line-height: 1.15;
+            margin-bottom: 0.75rem;
+        }
+        .hero h1 .gradient {
+            background: linear-gradient(90deg, #76b852, #8DC26F, #43cea2, #185a9d);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .hero p { color: #8888aa; font-size: 1.05rem; line-height: 1.6; }
+
+        /* Form card */
+        .form-card {
+            background: #16162a;
+            border: 1px solid #2a2a45;
+            border-radius: 16px;
+            padding: 2rem;
+            margin-top: 1.5rem;
+        }
+        .form-card-title {
+            font-size: 1.25rem;
+            font-weight: 700;
+            margin-bottom: 0.25rem;
+        }
+        .form-card-sub { color: #7777aa; font-size: 0.9rem; margin-bottom: 1.5rem; }
+
+        /* Form rows */
+        .form-row { display: flex; gap: 1rem; margin-bottom: 1.25rem; }
+        .form-row > .field { flex: 1; }
+        .field label {
+            display: block;
+            font-size: 0.72rem;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: #9999bb;
+            margin-bottom: 6px;
+        }
+        .field input, .field select, .field textarea {
+            width: 100%;
+            background: #1e1e38;
+            border: 1px solid #2e2e50;
+            border-radius: 10px;
+            padding: 10px 14px;
+            color: #ffffff;
+            font-size: 0.95rem;
+            font-family: inherit;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+        .field input:focus, .field select:focus, .field textarea:focus {
+            border-color: #764be2;
+        }
+        .field input::placeholder, .field textarea::placeholder { color: #555577; }
+        .field select { cursor: pointer; appearance: auto; }
+        .field textarea { resize: vertical; min-height: 70px; }
+
+        /* Slider */
+        .slider-container { margin-bottom: 1.25rem; }
+        .slider-container label {
+            font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em;
+            text-transform: uppercase; color: #9999bb; margin-bottom: 6px; display: block;
+        }
+        .slider-row { display: flex; align-items: center; gap: 12px; }
+        .slider-row input[type="range"] {
+            flex: 1; accent-color: #764be2; height: 6px; cursor: pointer;
+        }
+        .slider-val { color: #43cea2; font-weight: 700; font-size: 0.9rem; min-width: 110px; text-align: right; }
+        .slider-labels { display: flex; justify-content: space-between; color: #555577; font-size: 0.75rem; margin-top: 4px; }
+
+        /* Checkbox */
+        .checkbox-row {
+            display: flex; align-items: center; gap: 8px;
+            margin-bottom: 1.25rem; color: #9999bb; font-size: 0.9rem;
+        }
+        .checkbox-row input { accent-color: #764be2; width: 16px; height: 16px; cursor: pointer; }
+
+        /* Submit button */
+        .btn-primary {
+            width: 100%;
+            padding: 14px;
+            background: linear-gradient(90deg, #764be2, #43cea2);
+            color: white;
+            border: none;
+            border-radius: 10px;
+            font-size: 1.05rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: opacity 0.2s;
+        }
+        .btn-primary:hover { opacity: 0.9; }
+        .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+
+        /* Loading */
+        .loading-overlay {
+            display: none;
+            text-align: center;
+            padding: 3rem 1rem;
+        }
+        .loading-overlay.active { display: block; }
+        .spinner {
+            width: 48px; height: 48px;
+            border: 4px solid #2a2a45;
+            border-top-color: #764be2;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+            margin: 0 auto 1rem;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .loading-step { color: #8888aa; font-size: 1rem; margin-top: 0.5rem; }
+        .progress-bar {
+            width: 100%; height: 6px; background: #2a2a45; border-radius: 3px;
+            margin-top: 1rem; overflow: hidden;
+        }
+        .progress-fill {
+            height: 100%; background: linear-gradient(90deg, #764be2, #43cea2);
+            border-radius: 3px; transition: width 0.5s ease;
+            width: 0%;
+        }
+
+        /* Results */
+        .results-section { display: none; }
+        .results-section.active { display: block; }
+
+        /* Summary cards */
+        .summary-row { display: flex; gap: 1rem; margin-bottom: 1.5rem; }
+        .summary-card {
+            flex: 1;
+            background: #16162a;
+            border: 1px solid #2a2a45;
+            border-radius: 14px;
+            padding: 18px;
+            text-align: center;
+        }
+        .summary-card .icon { font-size: 1.5rem; margin-bottom: 4px; }
+        .summary-card .value { font-size: 1.8rem; font-weight: 800; }
+        .summary-card .label { color: #8888aa; font-size: 0.8rem; margin-top: 2px; }
+
+        /* Tabs */
+        .tabs { display: flex; gap: 8px; margin-bottom: 1.5rem; flex-wrap: wrap; }
+        .tab-btn {
+            background: #16162a;
+            border: 1px solid #2a2a45;
+            border-radius: 10px;
+            color: #8888aa;
+            padding: 8px 18px;
+            font-size: 0.9rem;
+            cursor: pointer;
+            font-family: inherit;
+            transition: all 0.2s;
+        }
+        .tab-btn.active {
+            background: rgba(118, 75, 226, 0.2);
+            border-color: #764be2;
+            color: #c4a0ff;
+        }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+
+        /* Scholarship card */
+        .sch-card {
+            background: #16162a;
+            border: 1px solid #2a2a45;
+            border-radius: 14px;
+            padding: 1.25rem 1.5rem;
+            margin-bottom: 0.75rem;
+            transition: border-color 0.2s;
+        }
+        .sch-card:hover { border-color: #764be2; }
+        .sch-header { display: flex; justify-content: space-between; align-items: flex-start; }
+        .sch-info { flex: 1; }
+        .sch-rank { color: #555577; font-weight: 700; font-size: 0.85rem; margin-right: 10px; }
+        .sch-name { font-size: 1.05rem; font-weight: 700; }
+        .sch-amount { color: #43cea2; font-weight: 700; margin-left: 8px; }
+        .sch-meta { color: #8888aa; font-size: 0.82rem; margin-top: 4px; }
+        .sch-tags { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; }
+        .tag { font-size: 0.78rem; padding: 2px 8px; border-radius: 6px; }
+        .tag-met { background: rgba(67, 206, 162, 0.15); color: #43cea2; }
+        .tag-partial { background: rgba(255, 217, 61, 0.15); color: #ffd93d; }
+        .tag-missing { background: rgba(255, 107, 107, 0.15); color: #ff6b6b; }
+        .sch-tip { color: #c4a0ff; font-size: 0.82rem; font-style: italic; margin-top: 6px; }
+        .score-box { text-align: center; min-width: 65px; }
+        .score-num { font-size: 1.5rem; font-weight: 800; }
+        .score-label { font-size: 0.7rem; color: #8888aa; }
+        .score-bar { width: 60px; height: 6px; background: #2a2a45; border-radius: 3px; margin-top: 6px; overflow: hidden; }
+        .score-fill { height: 100%; border-radius: 3px; }
+        .score-fill.green { background: linear-gradient(90deg, #43cea2, #76b852); }
+        .score-fill.yellow { background: linear-gradient(90deg, #ffd93d, #f0a030); }
+        .score-fill.red { background: linear-gradient(90deg, #ff6b6b, #ee5a24); }
+        .deadline-urgent { color: #ff6b6b; }
+        .deadline-soon { color: #ffd93d; }
+        .deadline-ok { color: #43cea2; }
+
+        /* Essay card */
+        .essay-card {
+            background: #16162a;
+            border: 1px solid #2a2a45;
+            border-radius: 14px;
+            padding: 1.5rem;
+            margin-bottom: 1.25rem;
+        }
+        .essay-title { font-size: 1.1rem; font-weight: 700; margin-bottom: 0.5rem; }
+        .essay-prompt { color: #9999bb; font-style: italic; font-size: 0.9rem; margin-bottom: 1rem; }
+        .essay-body { color: #ccccdd; line-height: 1.7; font-size: 0.92rem; white-space: pre-wrap; }
+        .essay-meta { color: #7777aa; font-size: 0.8rem; margin-top: 0.75rem; }
+        .btn-essay {
+            background: rgba(118, 75, 226, 0.2); border: 1px solid #764be2; color: #c4a0ff;
+            padding: 8px 16px; border-radius: 8px; cursor: pointer; font-family: inherit;
+            font-size: 0.85rem; margin-top: 0.75rem; transition: background 0.2s;
+        }
+        .btn-essay:hover { background: rgba(118, 75, 226, 0.35); }
+
+        /* Calendar */
+        .cal-entry {
+            display: flex; align-items: center; gap: 12px;
+            padding: 10px 16px; background: #16162a; border: 1px solid #2a2a45;
+            border-radius: 10px; margin-bottom: 8px;
+        }
+        .cal-date { font-weight: 700; font-size: 0.9rem; min-width: 95px; }
+        .cal-name { flex: 1; }
+        .cal-match { color: #8888aa; font-size: 0.85rem; }
+
+        /* Checklist */
+        .check-item {
+            background: #16162a; border: 1px solid #2a2a45;
+            border-radius: 12px; padding: 1rem 1.25rem; margin-bottom: 10px;
+        }
+        .check-title { font-weight: 700; font-size: 1rem; }
+        .check-sub { color: #8888aa; font-size: 0.85rem; margin-top: 4px; }
+        .check-tags { margin-top: 8px; }
+        .check-link { color: #764be2; text-decoration: none; font-size: 0.85rem; }
+
+        /* Back button */
+        .btn-back {
+            background: transparent; border: 1px solid #2a2a45; color: #8888aa;
+            padding: 8px 16px; border-radius: 8px; cursor: pointer; font-family: inherit;
+            font-size: 0.85rem; margin-bottom: 1rem; transition: all 0.2s;
+        }
+        .btn-back:hover { border-color: #764be2; color: #c4a0ff; }
+
+        /* Responsive */
+        @media (max-width: 600px) {
+            .form-row { flex-direction: column; gap: 0; }
+            .summary-row { flex-wrap: wrap; }
+            .summary-card { min-width: 45%; }
+            .hero h1 { font-size: 2rem; }
+            .sch-header { flex-direction: column; }
+            .score-box { margin-top: 8px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- ─── INPUT PHASE ─── -->
+        <div id="input-phase">
+            <div class="hero">
+                <div class="hero-badge">&#127942; Hackathon Demo &middot; NVIDIA AI Challenge</div>
+                <h1>Find Your Perfect<br><span class="gradient">Scholarship</span> with AI</h1>
+                <p>Tell us about yourself and our Nemotron-powered agent will<br>match you with scholarships you're most likely to win.</p>
+            </div>
+
+            <div class="form-card">
+                <div class="form-card-title">&#128203; Your Student Profile</div>
+                <div class="form-card-sub">Fill in your details for personalized scholarship matches</div>
+
+                <form id="profileForm">
+                    <div class="form-row">
+                        <div class="field">
+                            <label>Full Name</label>
+                            <input type="text" id="name" placeholder="e.g. Jane Smith" required>
+                        </div>
+                        <div class="field">
+                            <label>GPA (out of 4.0)</label>
+                            <input type="number" id="gpa" step="0.01" min="0" max="4.0" placeholder="e.g. 3.8" value="3.5">
+                        </div>
+                    </div>
+
+                    <div class="form-row">
+                        <div class="field">
+                            <label>Major / Field of Study</label>
+                            <input type="text" id="major" placeholder="e.g. Computer Science" required>
+                        </div>
+                        <div class="field">
+                            <label>Degree Level</label>
+                            <select id="degree">
+                                <option value="bachelors">Bachelors</option>
+                                <option value="masters">Masters</option>
+                                <option value="phd">PhD</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="form-row">
+                        <div class="field">
+                            <label>Year</label>
+                            <select id="year">
+                                <option value="freshman">Freshman</option>
+                                <option value="sophomore">Sophomore</option>
+                                <option value="junior" selected>Junior</option>
+                                <option value="senior">Senior</option>
+                                <option value="masters">Masters</option>
+                                <option value="phd">PhD</option>
+                            </select>
+                        </div>
+                        <div class="field">
+                            <label>University</label>
+                            <input type="text" id="university" placeholder="e.g. San Jose State University">
+                        </div>
+                    </div>
+
+                    <div class="form-row">
+                        <div class="field">
+                            <label>Nationality / Citizenship</label>
+                            <select id="citizenship">
+                                <option value="US citizen">US Citizen</option>
+                                <option value="permanent resident">Permanent Resident</option>
+                                <option value="international">International</option>
+                                <option value="DACA/undocumented">DACA / Undocumented</option>
+                            </select>
+                        </div>
+                        <div class="field">
+                            <label>State / Country</label>
+                            <input type="text" id="state" placeholder="e.g. California, Texas">
+                        </div>
+                    </div>
+
+                    <div class="form-row">
+                        <div class="field">
+                            <label>Ethnicity / Background</label>
+                            <input type="text" id="demographics" placeholder="e.g. first-generation, low-income, woman in STEM">
+                        </div>
+                        <div class="field">
+                            <label>Gender</label>
+                            <select id="gender">
+                                <option value="">Prefer not to say</option>
+                                <option value="male">Male</option>
+                                <option value="female">Female</option>
+                                <option value="non-binary">Non-binary</option>
+                                <option value="other">Other</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="slider-container">
+                        <label>Financial Need Level</label>
+                        <div class="slider-row">
+                            <input type="range" id="financialNeed" min="1" max="5" value="3">
+                            <span class="slider-val" id="needLabel">3 — Moderate</span>
+                        </div>
+                        <div class="slider-labels"><span>Low Need</span><span>High Need</span></div>
+                    </div>
+
+                    <div class="field" style="margin-bottom:1.25rem;">
+                        <label>Extracurricular Activities & Achievements</label>
+                        <textarea id="extracurriculars" placeholder="e.g. Student council president, robotics team captain, volunteer at food bank, 3 years debate..."></textarea>
+                    </div>
+
+                    <div class="field" style="margin-bottom:1.25rem;">
+                        <label>Work / Research / Internship Experience</label>
+                        <textarea id="work" placeholder="e.g. 2 summers at NASA JPL, published research paper in machine learning, part-time software developer..."></textarea>
+                    </div>
+
+                    <div class="form-row">
+                        <div class="field">
+                            <label>Career Goals & Interests</label>
+                            <input type="text" id="interests" placeholder="e.g. AI/ML, sustainability, education">
+                        </div>
+                        <div class="field">
+                            <label>Skills</label>
+                            <input type="text" id="skills" placeholder="e.g. Python, Machine Learning, Leadership">
+                        </div>
+                    </div>
+
+                    <div class="checkbox-row">
+                        <input type="checkbox" id="skipEssays" checked>
+                        <label for="skipEssays" style="text-transform:none;letter-spacing:0;font-size:0.9rem;color:#9999bb;">Skip essay drafting (faster results)</label>
+                    </div>
+
+                    <button type="submit" class="btn-primary" id="submitBtn">&#128269; Find My Scholarships</button>
+                </form>
+            </div>
+
+            <div class="loading-overlay" id="loading">
+                <div class="spinner"></div>
+                <div class="loading-step" id="loadingStep">Searching scholarship database...</div>
+                <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+            </div>
+        </div>
+
+        <!-- ─── RESULTS PHASE ─── -->
+        <div class="results-section" id="results-phase">
+            <div class="hero" style="padding-bottom:1rem;">
+                <div class="hero-badge">&#127942; ScholarScan Results</div>
+            </div>
+
+            <button class="btn-back" onclick="startOver()">&#8592; Start Over</button>
+
+            <div class="summary-row" id="summaryCards"></div>
+
+            <div class="tabs" id="tabsContainer">
+                <button class="tab-btn active" onclick="switchTab('matches')">&#127919; Top Matches</button>
+                <button class="tab-btn" onclick="switchTab('essays')">&#128221; Essay Drafts</button>
+                <button class="tab-btn" onclick="switchTab('calendar')">&#128197; Deadlines</button>
+                <button class="tab-btn" onclick="switchTab('checklist')">&#9989; Checklist</button>
+            </div>
+
+            <div class="tab-content active" id="tab-matches"></div>
+            <div class="tab-content" id="tab-essays"></div>
+            <div class="tab-content" id="tab-calendar"></div>
+            <div class="tab-content" id="tab-checklist"></div>
+        </div>
+    </div>
+
+<script>
+const API_BASE = window.location.origin;
+const NEED_LABELS = {1:'1 — Low',2:'2 — Low-Moderate',3:'3 — Moderate',4:'4 — Moderate-High',5:'5 — High'};
+const NEED_MAP = {1:'low',2:'low',3:'moderate',4:'high',5:'high'};
+let currentResults = null;
+let currentProfile = null;
+
+// Slider label
+document.getElementById('financialNeed').addEventListener('input', e => {
+    document.getElementById('needLabel').textContent = NEED_LABELS[e.target.value];
+});
+
+// Form submit
+document.getElementById('profileForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const profile = buildProfile();
+    currentProfile = profile;
+
+    // Show loading
+    document.querySelector('.form-card').style.display = 'none';
+    document.getElementById('loading').classList.add('active');
+
+    const steps = ['Searching scholarship database...', 'Scoring matches with AI...', 'Ranking by priority and urgency...'];
+    const skipEssays = document.getElementById('skipEssays').checked;
+    if (!skipEssays) steps.push('Drafting essays for top matches...');
+
+    let step = 0;
+    const stepInterval = setInterval(() => {
+        step = Math.min(step + 1, steps.length - 1);
+        document.getElementById('loadingStep').textContent = steps[step];
+        document.getElementById('progressFill').style.width = ((step + 1) / steps.length * 80) + '%';
+    }, 3000);
+
+    try {
+        const resp = await fetch(`${API_BASE}/api/match`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({profile, skip_essays: skipEssays}),
+        });
+        const data = await resp.json();
+        clearInterval(stepInterval);
+        document.getElementById('progressFill').style.width = '100%';
+        document.getElementById('loadingStep').textContent = 'Done!';
+
+        if (data.error) {
+            alert('Error: ' + data.error);
+            location.reload();
+            return;
+        }
+
+        currentResults = data;
+        setTimeout(() => showResults(data), 500);
+    } catch (err) {
+        clearInterval(stepInterval);
+        alert('Error connecting to API: ' + err.message);
+        location.reload();
+    }
+});
+
+function buildProfile() {
+    const demoText = document.getElementById('demographics').value;
+    const demos = demoText ? demoText.split(',').map(s => s.trim()).filter(Boolean) : [];
+    const gender = document.getElementById('gender').value;
+    if (gender === 'female' && !demos.includes('woman in STEM')) demos.push('woman in STEM');
+
+    return {
+        name: document.getElementById('name').value,
+        email: '',
+        university: document.getElementById('university').value,
+        major: document.getElementById('major').value,
+        minor: null,
+        degree_level: document.getElementById('degree').value,
+        year: document.getElementById('year').value,
+        gpa: parseFloat(document.getElementById('gpa').value) || 3.5,
+        graduation_date: '',
+        citizenship: document.getElementById('citizenship').value,
+        demographics: demos,
+        financial_need: NEED_MAP[document.getElementById('financialNeed').value],
+        extracurriculars: document.getElementById('extracurriculars').value,
+        work_experience: document.getElementById('work').value,
+        skills: document.getElementById('skills').value.split(',').map(s=>s.trim()).filter(Boolean),
+        achievements: document.getElementById('extracurriculars').value,
+        interests: document.getElementById('interests').value.split(',').map(s=>s.trim()).filter(Boolean),
+        state: document.getElementById('state').value || null,
+    };
+}
+
+function showResults(data) {
+    document.getElementById('input-phase').style.display = 'none';
+    document.getElementById('results-phase').classList.add('active');
+
+    const stats = data.summary_stats || {};
+    document.getElementById('summaryCards').innerHTML = `
+        <div class="summary-card"><div class="icon">&#127919;</div><div class="value">${stats.total_matched||0}</div><div class="label">Matches Found</div></div>
+        <div class="summary-card"><div class="icon">&#128176;</div><div class="value">${stats.total_potential_value||'$0'}</div><div class="label">Potential Value</div></div>
+        <div class="summary-card"><div class="icon">&#9200;</div><div class="value">${stats.urgent_count||0}</div><div class="label">Urgent (&lt;30 days)</div></div>
+        <div class="summary-card"><div class="icon">&#127942;</div><div class="value">${stats.top_match_score||0}</div><div class="label">Top Match Score</div></div>
+    `;
+
+    renderMatches(data.ranked_scholarships || []);
+    renderEssays(data.essay_drafts || []);
+    renderCalendar(data.ranked_scholarships || []);
+    renderChecklist(data.ranked_scholarships || [], data.essay_drafts || []);
+}
+
+function renderMatches(ranked) {
+    const el = document.getElementById('tab-matches');
+    if (!ranked.length) { el.innerHTML = '<p style="color:#8888aa;">No matching scholarships found.</p>'; return; }
+
+    el.innerHTML = ranked.map((s, i) => {
+        const score = s.match_score || 0;
+        const days = s.days_until_deadline || 999;
+        const barClass = score >= 75 ? 'green' : (score >= 50 ? 'yellow' : 'red');
+        const dlClass = days <= 30 ? 'deadline-urgent' : (days <= 60 ? 'deadline-soon' : 'deadline-ok');
+        const dlIcon = days <= 30 ? '&#128308;' : (days <= 60 ? '&#128993;' : '&#128994;');
+
+        const met = (s.criteria_met||[]).slice(0,5).map(c=>`<span class="tag tag-met">&#9989; ${c}</span>`).join('');
+        const partial = (s.criteria_partial||[]).slice(0,3).map(c=>`<span class="tag tag-partial">&#9888;&#65039; ${c}</span>`).join('');
+        const missing = (s.criteria_missing||[]).slice(0,2).map(c=>`<span class="tag tag-missing">&#10060; ${c}</span>`).join('');
+        const tip = s.quick_tip ? `<div class="sch-tip">&#128161; ${s.quick_tip}</div>` : '';
+
+        return `<div class="sch-card"><div class="sch-header"><div class="sch-info">
+            <div><span class="sch-rank">#${i+1}</span><span class="sch-name">${s.name||'Unknown'}</span><span class="sch-amount">${s.amount||''}</span></div>
+            <div class="sch-meta">${s.provider||''} &middot; <span class="${dlClass}">${dlIcon} Due: ${s.deadline||'N/A'} (${days} days)</span></div>
+            <div class="sch-tags">${met}${partial}${missing}</div>${tip}
+        </div><div class="score-box"><div class="score-num">${score}</div><div class="score-label">/ 100</div>
+            <div class="score-bar"><div class="score-fill ${barClass}" style="width:${score}%"></div></div>
+        </div></div></div>`;
+    }).join('');
+}
+
+function renderEssays(essays) {
+    const el = document.getElementById('tab-essays');
+    if (!essays.length) {
+        el.innerHTML = `<div class="essay-card" style="text-align:center;padding:2rem;">
+            <div style="font-size:2rem;">&#128221;</div>
+            <div class="essay-title">No essays generated yet</div>
+            <div class="essay-meta">Click below to generate personalized essays for your top 3 matches</div>
+            <button class="btn-essay" style="margin-top:1rem;" onclick="generateEssays()">&#128221; Generate Essays Now</button>
+        </div>`;
+        return;
+    }
+
+    el.innerHTML = essays.map(e => {
+        const meta = [];
+        if (e.word_count) meta.push(`&#128196; ${e.word_count} words`);
+        if (e.key_experiences_used) meta.push(`&#128204; Used: ${e.key_experiences_used.join(', ')}`);
+
+        return `<div class="essay-card">
+            <div class="essay-title">&#128221; ${e.scholarship_name||'Unknown'}</div>
+            <div class="essay-prompt">Prompt: "${e.essay_prompt||'N/A'}"</div>
+            <div class="essay-body">${(e.draft||'').replace(/</g,'&lt;').replace(/>/g,'&gt;')}</div>
+            <div class="essay-meta">${meta.join(' &middot; ')}</div>
+        </div>`;
+    }).join('');
+}
+
+async function generateEssays() {
+    if (!currentResults || !currentProfile) return;
+    const ranked = currentResults.ranked_scholarships || [];
+    if (!ranked.length) return;
+
+    const el = document.getElementById('tab-essays');
+    el.innerHTML = '<div class="essay-card" style="text-align:center;padding:2rem;"><div class="spinner"></div><div class="loading-step">Drafting essays for top 3 matches...</div></div>';
+
+    try {
+        const resp = await fetch(`${API_BASE}/api/essays`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({profile: currentProfile, scholarships: ranked.slice(0, 3)}),
+        });
+        const data = await resp.json();
+        if (data.essays) {
+            currentResults.essay_drafts = data.essays;
+            renderEssays(data.essays);
+        } else {
+            el.innerHTML = `<div class="essay-card" style="text-align:center;padding:2rem;color:#ff6b6b;">Error: ${data.error||'Unknown error'}</div>`;
+        }
+    } catch (err) {
+        el.innerHTML = `<div class="essay-card" style="text-align:center;padding:2rem;color:#ff6b6b;">Error: ${err.message}</div>`;
+    }
+}
+
+function renderCalendar(ranked) {
+    const el = document.getElementById('tab-calendar');
+    const sorted = [...ranked].sort((a,b) => (a.deadline||'').localeCompare(b.deadline||''));
+
+    el.innerHTML = `<div style="display:flex;gap:16px;margin-bottom:1rem;">
+        <span class="deadline-urgent">&#128308; &lt; 30 days</span>
+        <span class="deadline-soon">&#128993; 30-60 days</span>
+        <span class="deadline-ok">&#128994; 60+ days</span>
+    </div>` + sorted.map(s => {
+        const days = s.days_until_deadline || 999;
+        const dlClass = days <= 30 ? 'deadline-urgent' : (days <= 60 ? 'deadline-soon' : 'deadline-ok');
+        return `<div class="cal-entry">
+            <span class="cal-date ${dlClass}">${s.deadline||'N/A'}</span>
+            <span class="cal-name">${s.name||'Unknown'} <span style="color:#43cea2">${s.amount||''}</span></span>
+            <span class="cal-match">${s.match_score||0}% match</span>
+        </div>`;
+    }).join('');
+}
+
+function renderChecklist(ranked, essays) {
+    const el = document.getElementById('tab-checklist');
+    const essayIds = new Set((essays||[]).map(e => e.scholarship_id));
+
+    el.innerHTML = `<div style="color:#8888aa;font-size:0.9rem;margin-bottom:1rem;">Your top 10 scholarships with action items</div>` +
+    ranked.slice(0, 10).map(s => {
+        const hasEssay = essayIds.has(s.id);
+        const essayTag = hasEssay ? '<span class="tag tag-met">&#9989; Essay draft ready</span>' :
+            (s.essay_prompt ? '<span class="tag tag-partial">&#11036; Essay needed</span>' : '');
+        const reqs = (s.eligibility?.other_requirements||[]).map(r => `<span class="tag tag-partial">&#11036; ${r}</span>`).join('');
+        const link = s.url ? `<a href="${s.url}" target="_blank" class="check-link">&#128279; Apply here</a>` : '';
+
+        return `<div class="check-item">
+            <div class="check-title">${s.name||'Unknown'}</div>
+            <div class="check-sub">Due: ${s.deadline||'N/A'} &middot; ${s.amount||''}</div>
+            <div class="check-tags">${essayTag} ${reqs}</div>
+            <div style="margin-top:6px;">${link}</div>
+        </div>`;
+    }).join('');
+}
+
+function switchTab(name) {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+    document.getElementById('tab-' + name).classList.add('active');
+    event.target.classList.add('active');
+}
+
+function startOver() {
+    currentResults = null;
+    currentProfile = null;
+    document.getElementById('results-phase').classList.remove('active');
+    document.getElementById('input-phase').style.display = 'block';
+    document.querySelector('.form-card').style.display = 'block';
+    document.getElementById('loading').classList.remove('active');
+}
+</script>
+</body>
+</html>
